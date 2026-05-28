@@ -5,7 +5,12 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     curl \
+    nodejs \
+    npm \
     && rm -rf /var/lib/apt/lists/*
+
+# Install Prisma CLI globally so the python wrapper can use it directly
+RUN npm install -g prisma@5.17.0
 
 # Copy packages and app code
 COPY packages/ai /packages/ai
@@ -16,8 +21,7 @@ COPY apps/api /app
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Run Prisma client generation inside the container image
-ENV PATH="/usr/local/bin:/usr/bin:/bin"
-RUN prisma generate --schema=/packages/db/prisma/schema.prisma || prisma generate --schema=schema.prisma || true
+RUN python -m prisma generate --schema=/packages/db/prisma/schema.prisma
 
 EXPOSE 8000
 
