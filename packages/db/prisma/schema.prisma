@@ -1,0 +1,185 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+generator pyclient {
+  provider             = "prisma-client-py"
+  interface            = "asyncio"
+  recursive_type_depth = 5
+}
+
+model User {
+  id            String         @id // Clerk ID
+  email         String         @unique
+  name          String?
+  imageUrl      String?
+  role          SystemRole     @default(MEMBER)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  memberships   Member[]
+  organizations Organization[] @relation("OrgOwner")
+  auditLogs     AuditLog[]
+
+  @@index([email])
+}
+
+enum SystemRole {
+  OWNER
+  MODERATOR
+  MEMBER
+}
+
+model Organization {
+  id        String      @id @default(uuid())
+  name      String
+  ownerId   String
+  owner     User        @relation("OrgOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  members   Member[]
+  communities Community[]
+}
+
+model Member {
+  id             String       @id @default(uuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           OrgRole      @default(MEMBER)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([userId, organizationId])
+}
+
+enum OrgRole {
+  OWNER
+  MODERATOR
+  MEMBER
+}
+
+model Community {
+  id             String         @id @default(uuid())
+  name           String
+  platform       Platform       @default(DISCORD)
+  platformId     String         @unique // e.g. Discord Guild ID
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  agents         Agent[]
+  documents      Document[]
+  conversations  Conversation[]
+  integrations   Integration[]
+  usageMetrics   UsageMetric[]
+
+  @@index([platformId])
+}
+
+enum Platform {
+  DISCORD
+  TELEGRAM
+  WHOP
+  SAAS
+}
+
+model Agent {
+  id           String    @id @default(uuid())
+  name         String
+  systemPrompt String    @db.Text
+  temperature  Float     @default(0.7)
+  isActive     Boolean   @default(true)
+  communityId  String
+  community    Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([communityId])
+}
+
+model Document {
+  id          String     @id @default(uuid())
+  title       String
+  content     String?    @db.Text
+  fileUrl     String?
+  sourceType  SourceType @default(UPLOAD)
+  communityId String
+  community   Community  @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([communityId])
+}
+
+enum SourceType {
+  UPLOAD
+  CRAWL
+}
+
+model Conversation {
+  id          String    @id @default(uuid())
+  externalId  String?   @unique // e.g. Discord Thread ID
+  title       String?
+  communityId String
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  messages    Message[]
+
+  @@index([communityId])
+  @@index([externalId])
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  content        String       @db.Text
+  senderId       String // e.g. User ID or Discord Member ID or "system-agent"
+  senderName     String
+  isBot          Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId])
+}
+
+model Integration {
+  id          String    @id @default(uuid())
+  type        String // e.g. "discord-bot-token"
+  credentials String    @db.Text // JSON credentials
+  communityId String
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([communityId])
+}
+
+model UsageMetric {
+  id            String    @id @default(uuid())
+  communityId   String
+  community     Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  tokensUsed    Int       @default(0)
+  messagesCount Int       @default(0)
+  date          DateTime  @default(now())
+
+  @@index([communityId])
+  @@index([date])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
